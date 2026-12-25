@@ -1261,6 +1261,7 @@ button, input, select { font-family: inherit; color: inherit; }
 /* ─── Top-Models bars ────────────────────────────────────── */
 
 .bars {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -1288,8 +1289,8 @@ button, input, select { font-family: inherit; color: inherit; }
 .bar-open { color: var(--muted); font-size: 19px; transition: transform 180ms ease; }
 .bar-row:hover .bar-open, .bar-row:focus-visible .bar-open { transform: translateX(2px); color: var(--text); }
 .model-ranking .bar-head { flex-wrap: wrap; }
-.model-ranking .bar-head .model { max-width: calc(100% - 24px); }
-.model-ranking .bar-count { flex-basis: 100%; padding-left: 22px; }
+.model-ranking .bar-head .model { max-width: 100%; }
+.model-ranking .bar-count { flex-basis: 100%; padding-left: 0; }
 .model-ranking number-flow-react, .cache-card number-flow-react { display: inline-block; vertical-align: baseline; }
 @media (prefers-reduced-motion: reduce) {
   .model-ranking .bar-fill, .model-ranking .bar-open { transition: none; }
@@ -1330,9 +1331,108 @@ button, input, select { font-family: inherit; color: inherit; }
   overflow: hidden;
 }
 .bar-fill {
+  display: flex;
   height: 100%;
   border-radius: 3px;
+  overflow: hidden;
   transition: width 400ms ease;
+}
+.bar-fill-seg {
+  display: block;
+  height: 100%;
+  flex-shrink: 0;
+}
+.model-agent-tooltip {
+  position: absolute;
+  left: 32px;
+  z-index: 20;
+  min-width: min(290px, calc(100% - 32px));
+  max-width: calc(100% - 32px);
+  padding: 11px 13px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: var(--shadow-pop);
+  pointer-events: none;
+  transform: translateY(-100%);
+}
+.model-agent-tooltip.is-below {
+  transform: none;
+}
+.model-agent-tooltip-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 8px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid var(--border-2);
+}
+.model-agent-tooltip-head strong {
+  font-size: 12px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.model-agent-tooltip-head span {
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.model-agent-tooltip-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.model-agent-tooltip-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  font-size: 12px;
+}
+.model-agent-tooltip-source {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.model-agent-tooltip-name {
+  color: var(--text-2);
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.model-agent-tooltip-metrics {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.model-agent-tooltip-metrics strong {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  line-height: 1.25;
+}
+.model-agent-tooltip-metrics small {
+  font-size: 10.5px;
+  color: var(--muted);
+  line-height: 1.25;
+}
+@media (max-width: 520px) {
+  .model-agent-tooltip {
+    left: 0;
+    min-width: 100%;
+    max-width: 100%;
+  }
 }
 .bar-value {
   font-variant-numeric: tabular-nums;

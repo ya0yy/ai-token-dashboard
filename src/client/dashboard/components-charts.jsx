@@ -263,59 +263,146 @@ function TrendChart({ rows, dates, sources, compareRows, compareDates, mode, onM
 }
 
 // ───────────────────────────────────────────────────────────────
-// Donut chart — source share
+// Top models ranking — aggregated by model name with per-agent hover breakdown
 // ───────────────────────────────────────────────────────────────
+const MODEL_TOOLTIP_GAP = 8;
+
 function TopModels({ rows, onDrillModel }) {
   const reduceMotion = useReducedMotion();
-  const byModel = new Map();
-  for (const r of rows) {
-    if (!r.model) continue;
-    const k = r.model;
-    if (!byModel.has(k)) byModel.set(k, { model: k, source: r.source, total: 0, cost: 0, count: 0 });
-    const m = byModel.get(k);
-    m.total += r.totalTokens;
-    m.cost  += r.costUSD;
-    m.count += r.eventCount ?? 1;
-  }
-  const list = Array.from(byModel.values()).sort((a, b) => b.total - a.total).slice(0, 5);
+  const barsRef = useRef(null);
+  const tipRef = useRef(null);
+  const [hovered, setHovered] = useState(null);
+  const [tipStyle, setTipStyle] = useState(null);
+
+  // 按模型名聚合总用量，同时统计各 Agent 来源的分项用量供悬浮展示
+  const list = useMemo(() => {
+    const byModel = new Map();
+    for (const r of rows) {
+      if (!r.model) continue;
+      const k = r.model;
+      if (!byModel.has(k)) {
+        byModel.set(k, { model: k, total: 0, cost: 0, count: 0, bySource: new Map() });
+      }
+      const m = byModel.get(k);
+      const totalTokens = Number(r.totalTokens) || 0;
+      const costUSD = Number(r.costUSD) || 0;
+      const eventCount = r.eventCount ?? 1;
+      m.total += totalTokens;
+      m.cost += costUSD;
+      m.count += eventCount;
+
+      const sourceName = r.source || '未知来源';
+      if (!m.bySource.has(sourceName)) {
+        m.bySource.set(sourceName, { source: sourceName, total: 0, cost: 0, count: 0 });
+      }
+      const s = m.bySource.get(sourceName);
+      s.total += totalTokens;
+      s.cost += costUSD;
+      s.count += eventCount;
+    }
+
+    return Array.from(byModel.values())
+      .map(m => ({
+        model: m.model,
+        total: m.total,
+        cost: m.cost,
+        count: m.count,
+        sources: Array.from(m.bySource.values())
+          .sort((a, b) => b.total - a.total || a.source.localeCompare(b.source))
+      }))
+      .sort((a, b) => b.total - a.total)
+      .slice(0, 5);
+  }, [rows]);
+
   const max = list[0]?.total || 1;
+  const activeModel = hovered ? list.find(item => item.model === hovered.model) || null : null;
+
+  const showModelTooltip = (event, item) => {
+    const container = barsRef.current;
+    if (!container) return;
+    const containerRect = container.getBoundingClientRect();
+    const rowRect = event.currentTarget.getBoundingClientRect();
+    console.debug(
+      '[Top模型] 悬浮展示各 Agent 用量, model: %s, agentCount: %d, totalTokens: %d',
+      item.model,
+      item.sources.length,
+      item.total
+    );
+    setHovered({
+      model: item.model,
+      rowTop: rowRect.top - containerRect.top,
+      rowBottom: rowRect.bottom - containerRect.top,
+      viewportBottom: rowRect.bottom
+    });
+    setTipStyle(null);
+  };
+
+  const hideModelTooltip = () => {
+    setHovered(null);
+    setTipStyle(null);
+  };
+
+  // 优先展示在当前行下方，避免遮挡卡片标题；仅在视口底部空间不足时翻转到上方
+  useLayoutEffect(() => {
+    const tip = tipRef.current;
+    if (!hovered || !activeModel || !tip) return;
+    const { height } = tip.getBoundingClientRect();
+    const roomBelow = window.innerHeight - hovered.viewportBottom;
+    const below = roomBelow >= height + MODEL_TOOLTIP_GAP + 8;
+    setTipStyle({
+      below,
+      top: below ? hovered.rowBottom + MODEL_TOOLTIP_GAP : hovered.rowTop - MODEL_TOOLTIP_GAP
+    });
+  }, [hovered, activeModel]);
 
   return (
     <div className="panel model-ranking">
       <div className="panel-header">
         <div>
           <h2 className="panel-title">Top 模型</h2>
-          <p className="panel-sub">按总 Token 排序 · {list.length} 个{onDrillModel && list.length > 0 ? ' · 点击查看明细' : ''}</p>
+          <p className="panel-sub">按总 Token 排序 · {list.length} 个 · 悬浮查看各 Agent 用量{onDrillModel && list.length > 0 ? ' · 点击查看明细' : ''}</p>
         </div>
         <span style={{fontSize: 11, color: 'var(--muted)'}}>Tokens · 费用</span>
       </div>
-      <div className="bars">
+      <div className="bars" ref={barsRef} onMouseLeave={hideModelTooltip}>
         {list.length === 0 && <div className="empty">当前筛选下无数据</div>}
         {list.map((m, index) => {
-          const icon = sourceIcon(m.source);
+          const isActive = activeModel?.model === m.model;
           return (
           <motion.button key={m.model} type="button" className="bar-row"
             layout={reduceMotion ? false : 'position'}
             transition={{duration: reduceMotion ? 0 : 0.35}}
             disabled={!onDrillModel}
             aria-label={`查看 ${m.model} 的用量与费用明细`}
+            aria-describedby={isActive ? 'top-model-agent-tip' : undefined}
+            onMouseEnter={event => showModelTooltip(event, m)}
+            onFocus={event => showModelTooltip(event, m)}
+            onBlur={hideModelTooltip}
+            onKeyDown={event => {
+              if (event.key === 'Escape') hideModelTooltip();
+            }}
             onClick={() => onDrillModel?.(m)}>
             <span className="bar-rank" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>
             <div className="bar-label">
-              <div className="bar-head" title={m.source}>
-                {icon
-                  ? <img className="bar-head-icon" src={icon} alt={m.source}
-                      style={{transform: `scale(${sourceIconScale(m.source)})`}}/>
-                  : <span className="tag-dot" style={{background: U.getSourceColor(m.source)}}/>}
+              <div className="bar-head">
                 <span className="model">{m.model}</span>
-                <span className="bar-count">{m.count} 条记录</span>
+                <span className="bar-count">
+                  {m.count} 条记录{m.sources.length > 1 ? ` · ${m.sources.length} 个 Agent` : ''}
+                </span>
               </div>
               <div className="bar-track">
-                <div className="bar-fill"
-                  style={{
-                    width: `${(m.total / max) * 100}%`,
-                    background: U.getSourceColor(m.source)
-                  }}/>
+                <div className="bar-fill" style={{ width: `${(m.total / max) * 100}%` }}>
+                  {m.sources.map(s => (
+                    <span
+                      key={s.source}
+                      className="bar-fill-seg"
+                      style={{
+                        width: `${m.total > 0 ? (s.total / m.total) * 100 : 0}%`,
+                        background: U.getSourceColor(s.source)
+                      }}
+                    />
+                  ))}
+                </div>
               </div>
             </div>
             <div className="bar-value">
@@ -326,6 +413,44 @@ function TopModels({ rows, onDrillModel }) {
           </motion.button>
           );
         })}
+        {activeModel && (
+          <div
+            ref={tipRef}
+            id="top-model-agent-tip"
+            role="tooltip"
+            className={`model-agent-tooltip${tipStyle?.below ? ' is-below' : ''}`}
+            style={{
+              top: tipStyle ? tipStyle.top : hovered.rowTop,
+              visibility: tipStyle ? 'visible' : 'hidden'
+            }}>
+            <div className="model-agent-tooltip-head">
+              <strong className="mono">{activeModel.model}</strong>
+              <span>{activeModel.sources.length} 个 Agent</span>
+            </div>
+            <div className="model-agent-tooltip-list">
+              {activeModel.sources.map(s => {
+                const icon = sourceIcon(s.source);
+                return (
+                  <div key={s.source} className="model-agent-tooltip-row">
+                    <span className="model-agent-tooltip-source">
+                      {icon
+                        ? <img className="bar-head-icon" src={icon} alt=""
+                            style={{transform: `scale(${sourceIconScale(s.source)})`}}/>
+                        : <span className="tag-dot" style={{background: U.getSourceColor(s.source)}}/>}
+                      <span className="model-agent-tooltip-name">{s.source}</span>
+                    </span>
+                    <span className="model-agent-tooltip-metrics">
+                      <strong>{U.compactCN(s.total)}</strong>
+                      <small>
+                        {U.usageShare(s.total, activeModel.total)} · {s.count} 条{s.cost > 0 ? ` · ${U.fmtUS.format(s.cost)}` : ''}
+                      </small>
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
