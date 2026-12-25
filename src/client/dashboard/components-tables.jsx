@@ -398,8 +398,34 @@ function DrillDrawer({ drill, daily, rangeLabel, eventQuery, revision, onClose }
       for (const k of Object.keys(sources)) sum += sources[k];
       return sum;
     });
+    const recordCount = matching.reduce((sum, r) => sum + (r.eventCount ?? 1), 0);
 
-    return { kind, row, title, sub, totals, dates, values, count: matching.length };
+    // 模型详情下按 Agent 来源分组统计各渠道用量明细
+    let byAgent = [];
+    if (kind === 'model') {
+      const agentGroups = new Map();
+      for (const r of matching) {
+        const sourceName = r.source || '未知来源';
+        if (!agentGroups.has(sourceName)) agentGroups.set(sourceName, []);
+        agentGroups.get(sourceName).push(r);
+      }
+      byAgent = Array.from(agentGroups.entries())
+        .map(([source, groupRows]) => ({
+          source,
+          totals: U.aggregateTotals(groupRows),
+          activeDays: new Set(groupRows.map(r => r.usageDate).filter(Boolean)).size,
+          count: groupRows.reduce((sum, r) => sum + (r.eventCount ?? 1), 0)
+        }))
+        .sort((a, b) => b.totals.totalTokens - a.totals.totalTokens || a.source.localeCompare(b.source));
+      console.debug(
+        '[模型详情] 按 Agent 聚合用量完成, model: %s, agentCount: %d, totalTokens: %d',
+        title,
+        byAgent.length,
+        totals.totalTokens
+      );
+    }
+
+    return { kind, row, title, sub, totals, dates, values, count: matching.length, recordCount, byAgent };
   }, [drill, daily]);
 
   return (
@@ -476,10 +502,65 @@ function DrillDrawer({ drill, daily, rangeLabel, eventQuery, revision, onClose }
                   )}
 
                   {detail.kind === 'model' && (
-                    <div className="detail-section">
-                      <h4>记录</h4>
-                      <div className="detail-row"><span className="k">活跃天数</span><span className="v">{detail.row.dayCount}</span></div>
-                    </div>
+                    <>
+                      <div className="detail-section">
+                        <h4>记录</h4>
+                        <div className="detail-row"><span className="k">活跃天数</span><span className="v">{detail.row.dayCount ?? detail.dates.length}</span></div>
+                        <div className="detail-row"><span className="k">记录数</span><span className="v">{detail.recordCount}</span></div>
+                      </div>
+
+                      {detail.byAgent.length > 0 && (
+                        <div className="detail-section" aria-label="按 Agent 统计">
+                          <h4>按 Agent 统计（{detail.byAgent.length}）</h4>
+                          <div className="drawer-agent-list">
+                            {detail.byAgent.map(agent => {
+                              const sharePct = detail.totals.totalTokens > 0
+                                ? (agent.totals.totalTokens / detail.totals.totalTokens) * 100
+                                : 0;
+                              return (
+                                <div key={agent.source} className="drawer-agent-card">
+                                  <div className="drawer-agent-head">
+                                    <SourceTag source={agent.source} />
+                                    <span className="drawer-agent-total">
+                                      <strong>{U.compactCN(agent.totals.totalTokens)}</strong>
+                                      <span>{U.usageShare(agent.totals.totalTokens, detail.totals.totalTokens)}</span>
+                                    </span>
+                                  </div>
+                                  <div className="drawer-agent-track">
+                                    <span
+                                      className="drawer-agent-fill"
+                                      style={{
+                                        width: `${Math.min(100, sharePct)}%`,
+                                        background: U.getSourceColor(agent.source)
+                                      }}
+                                    />
+                                  </div>
+                                  <div className="drawer-agent-grid">
+                                    <div className="drawer-agent-stat"><span>Input</span><b>{U.compactCN(agent.totals.inputTokens)}</b></div>
+                                    <div className="drawer-agent-stat"><span>Output</span><b>{U.compactCN(agent.totals.outputTokens)}</b></div>
+                                    <div className="drawer-agent-stat"><span>Cache Read</span><b>{U.compactCN(agent.totals.cacheReadTokens)}</b></div>
+                                    <div className="drawer-agent-stat"><span>缓存命中率</span><b style={{color: 'var(--c-indigo)'}}>{agent.totals.cacheHitRate.toFixed(1)}%</b></div>
+                                    {agent.totals.cacheCreationTokens > 0 && (
+                                      <div className="drawer-agent-stat"><span>Cache Creation</span><b>{U.compactCN(agent.totals.cacheCreationTokens)}</b></div>
+                                    )}
+                                    {agent.totals.reasoningTokens > 0 && (
+                                      <div className="drawer-agent-stat"><span>Reasoning</span><b>{U.compactCN(agent.totals.reasoningTokens)}</b></div>
+                                    )}
+                                    <div className="drawer-agent-stat">
+                                      <span>费用</span>
+                                      <b style={{color: agent.totals.costUSD > 0 ? 'var(--c-amber)' : 'var(--muted)'}}>
+                                        {agent.totals.costUSD > 0 ? U.fmtUS.format(agent.totals.costUSD) : '—'}
+                                      </b>
+                                    </div>
+                                    <div className="drawer-agent-stat"><span>活跃 / 记录</span><b>{agent.activeDays} 天 · {agent.count} 条</b></div>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+                    </>
                   )}
                 </>
               ) : (
