@@ -247,6 +247,13 @@ export function calculateCost(model, tokens, pricingData, provider = null, optio
 
   const bare = String(model).toLowerCase().split('/').pop();
   const promptTokens = input + cacheRead + cacheWrite;
+  // GPT-6.3 Astra 的默认价只保存短上下文单价。含缓存的输入超过 272k 时，
+  // 整次请求按长上下文倍率计费，目录已提供长价时优先使用目录。
+  if (bare === 'gpt-6.3-astra' && promptTokens > 272_000) {
+    const longRate = (key, multiplier) => validPrice(p[`${key}Above272k`] ?? p[key] * multiplier);
+    return input * longRate('input', 2) + (output + reasoning) * longRate('output', 1.5)
+      + cacheRead * longRate('cacheRead', 2) + cacheWrite * longRate('cacheWrite', 2);
+  }
   // These model families switch the entire request to the long-context rate.
   // Other datasets retain the historical tiered policy unless explicitly known.
   const openaiLong = /^gpt-(?:5\.[456](?:-|$)|6-astra(?:-|$))/.test(bare) && p.inputAbove272k != null;

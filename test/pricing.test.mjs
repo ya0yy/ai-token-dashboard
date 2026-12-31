@@ -47,6 +47,19 @@ test('long-context pricing switches the whole request including cached prompts a
   assert.ok(Math.abs(calculateCost('gpt-6-astra', long, data, null, { tiered: false }) - 0.11740125) < 1e-12);
 });
 
+test('GPT-6.3 Astra 两个模型 ID 均按含缓存的输入选择整次请求费率', () => {
+  const models = ['gpt-6.3-astra', 'chatgpt/gpt-6.3-astra'];
+  const rates = { input: 8, output: 40, cacheRead: 0.4, cacheWrite: 10 };
+  const data = { policy: { defaults: models.map(model => ({ model, rates })), rules: [] } };
+  for (const model of models) {
+    const short = { input: 100_000, cacheRead: 172_000, output: 90, reasoning: 10 };
+    assert.ok(Math.abs(calculateCost(model, short, data) - 0.8728) < 1e-12);
+    const long = { ...short, cacheWrite: 1 };
+    assert.ok(Math.abs(calculateCost(model, long, data) - 1.74362) < 1e-12);
+    assert.ok(Math.abs(calculateCost(model, long, data, null, { tiered: false }) - 0.87281) < 1e-12);
+  }
+});
+
 test('Grok prompt threshold is inclusive and output does not select the tier', () => {
   const data = { 'grok-4.5': { input_cost_per_token: 1e-6, output_cost_per_token: 2e-6,
     cache_read_input_token_cost: 1e-7, input_cost_per_token_above_200k_tokens: 2e-6,
