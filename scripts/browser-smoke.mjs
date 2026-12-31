@@ -43,6 +43,15 @@ try {
   const expectTotal = value => page.waitForFunction(value => document.querySelector('.kpi .visually-hidden')?.textContent === value, value);
   // 用量固定显示为M，校验原始5940个token对应的百万单位值。
   await expectTotal('0.00594 M');
+  // 同一模型的日汇总数量应与抽屉中可见的逐行明细一致。
+  const modelBar = page.locator('.bar-row').filter({ hasText: 'test-model' });
+  assert.match(await modelBar.innerText(), /3 条日汇总/);
+  await modelBar.click();
+  const dailyRows = page.getByLabel('日汇总明细').locator('.model-daily-row');
+  await dailyRows.first().waitFor();
+  assert.equal(await dailyRows.count(), 3);
+  assert.match(await dailyRows.first().innerText(), /laptop[\s\S]*2026-10-01 · Codex CLI/);
+  await page.getByRole('button', { name: '关闭详情' }).click();
   // Deliver an older request after a newer range is already rendered.
   let releaseOld, oldStarted;
   const started = new Promise(resolve => { oldStarted = resolve; });

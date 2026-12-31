@@ -350,6 +350,29 @@ function TablePanel({ daily, sessions, providers, runs, sources, totalTokens, on
 // ───────────────────────────────────────────────────────────────
 // Drawer — drill-down panel
 // ───────────────────────────────────────────────────────────────
+// 保留日期、设备和 Agent 三个维度，确保列表中的每条日汇总都能在抽屉中找到。
+function ModelDailyRows({ rows }) {
+  const [limit, setLimit] = useState(10);
+  return (
+    <section className="detail-section" aria-label="日汇总明细">
+      <h4>日汇总明细（{rows.length} 条）</h4>
+      {rows.slice(0, limit).map(row => (
+        <div className="detail-row model-daily-row" key={JSON.stringify([row.usageDate, row.device, row.source])}>
+          <div>
+            <strong>{row.device || '未知设备'}</strong>
+            <div className="k">{row.usageDate} · {row.source || '未知来源'}</div>
+          </div>
+          <div className="v">
+            <strong>{U.compactCN(row.totalTokens)}</strong>
+            <div className="k">{row.costUSD > 0 ? U.fmtUS.format(row.costUSD) : '—'}</div>
+          </div>
+        </div>
+      ))}
+      {limit < rows.length && <button className="btn" onClick={() => setLimit(n => n + 10)}>显示更多（剩余 {rows.length - limit} 条）</button>}
+    </section>
+  );
+}
+
 function DrillDrawer({ drill, daily, rangeLabel, eventQuery, revision, onClose }) {
   const open = !!drill;
   const reduceMotion = useReducedMotion();
@@ -398,7 +421,10 @@ function DrillDrawer({ drill, daily, rangeLabel, eventQuery, revision, onClose }
       for (const k of Object.keys(sources)) sum += sources[k];
       return sum;
     });
-    const recordCount = matching.reduce((sum, r) => sum + (r.eventCount ?? 1), 0);
+    // 精确时间和渠道查询已有逐次调用明细，只在普通日期查询展示日汇总。
+    const dailyRows = kind === 'model' && matching[0]?.eventCount == null
+      ? matching.slice().sort((a, b) => b.usageDate.localeCompare(a.usageDate) || b.totalTokens - a.totalTokens)
+      : null;
 
     // 模型详情下按 Agent 来源分组统计各渠道用量明细
     let byAgent = [];
@@ -425,7 +451,7 @@ function DrillDrawer({ drill, daily, rangeLabel, eventQuery, revision, onClose }
       );
     }
 
-    return { kind, row, title, sub, totals, dates, values, count: matching.length, recordCount, byAgent };
+    return { kind, row, title, sub, totals, dates, values, dailyRows, byAgent };
   }, [drill, daily]);
 
   return (
@@ -476,10 +502,13 @@ function DrillDrawer({ drill, daily, rangeLabel, eventQuery, revision, onClose }
                     </div>
                   </div>
 
-                  <div className="detail-section">
-                    <h4>趋势</h4>
-                    <DrillSpark dates={detail.dates} values={detail.values}/>
-                  </div>
+                  {detail.dailyRows && <ModelDailyRows key={detail.title} rows={detail.dailyRows}/>}
+                  {(detail.kind !== 'model' || detail.dates.length > 1) && (
+                    <div className="detail-section">
+                      <h4>趋势</h4>
+                      <DrillSpark dates={detail.dates} values={detail.values}/>
+                    </div>
+                  )}
 
                   <div className="detail-section">
                     <h4>分布</h4>
@@ -503,12 +532,6 @@ function DrillDrawer({ drill, daily, rangeLabel, eventQuery, revision, onClose }
 
                   {detail.kind === 'model' && (
                     <>
-                      <div className="detail-section">
-                        <h4>记录</h4>
-                        <div className="detail-row"><span className="k">活跃天数</span><span className="v">{detail.row.dayCount ?? detail.dates.length}</span></div>
-                        <div className="detail-row"><span className="k">记录数</span><span className="v">{detail.recordCount}</span></div>
-                      </div>
-
                       {detail.byAgent.length > 0 && (
                         <div className="detail-section" aria-label="按 Agent 统计">
                           <h4>按 Agent 统计（{detail.byAgent.length}）</h4>
@@ -552,7 +575,7 @@ function DrillDrawer({ drill, daily, rangeLabel, eventQuery, revision, onClose }
                                         {agent.totals.costUSD > 0 ? U.fmtUS.format(agent.totals.costUSD) : '—'}
                                       </b>
                                     </div>
-                                    <div className="drawer-agent-stat"><span>活跃 / 记录</span><b>{agent.activeDays} 天 · {agent.count} 条</b></div>
+                                    <div className="drawer-agent-stat"><span>活跃 / {detail.dailyRows ? '日汇总' : '调用'}</span><b>{agent.activeDays} 天 · {agent.count} {detail.dailyRows ? '条' : '次'}</b></div>
                                   </div>
                                 </div>
                               );

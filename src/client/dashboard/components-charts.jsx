@@ -274,6 +274,8 @@ function TopModels({ rows, onDrillModel }) {
   const [hovered, setHovered] = useState(null);
   const [tipStyle, setTipStyle] = useState(null);
 
+  // 精确时间和渠道筛选返回调用数，普通日期筛选每行是一条日汇总。
+  const countUnit = rows[0]?.eventCount != null ? '次调用' : '条日汇总';
   // 按模型名聚合总用量，同时统计各 Agent 来源的分项用量供悬浮展示
   const list = useMemo(() => {
     const byModel = new Map();
@@ -387,7 +389,7 @@ function TopModels({ rows, onDrillModel }) {
               <div className="bar-head">
                 <span className="model">{m.model}</span>
                 <span className="bar-count">
-                  {m.count} 条记录{m.sources.length > 1 ? ` · ${m.sources.length} 个 Agent` : ''}
+                  {m.count} {countUnit}{m.sources.length > 1 ? ` · ${m.sources.length} 个 Agent` : ''}
                 </span>
               </div>
               <div className="bar-track">
@@ -442,7 +444,7 @@ function TopModels({ rows, onDrillModel }) {
                     <span className="model-agent-tooltip-metrics">
                       <strong>{U.compactCN(s.total)}</strong>
                       <small>
-                        {U.usageShare(s.total, activeModel.total)} · {s.count} 条{s.cost > 0 ? ` · ${U.fmtUS.format(s.cost)}` : ''}
+                        {U.usageShare(s.total, activeModel.total)} · {s.count} {countUnit}{s.cost > 0 ? ` · ${U.fmtUS.format(s.cost)}` : ''}
                       </small>
                     </span>
                   </div>

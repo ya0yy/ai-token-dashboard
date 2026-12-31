@@ -2133,6 +2133,12 @@ table.dt tbody tr.selected { background: var(--accent-soft); }
 .detail-row .k { color: var(--muted); }
 .detail-row .v { color: var(--text); font-variant-numeric: tabular-nums; }
 
+/* 设备名在窄屏可换行，右侧用量和费用保持对齐。 */
+.model-daily-row { gap: 12px; line-height: 1.5; }
+.model-daily-row > :first-child { min-width: 0; overflow-wrap: anywhere; }
+.model-daily-row .v { text-align: right; white-space: nowrap; }
+.model-daily-row .k { font-size: 12px; }
+
 .drawer-agent-list {
   display: flex;
   flex-direction: column;
